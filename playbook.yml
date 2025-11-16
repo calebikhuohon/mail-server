@@ -1,0 +1,94 @@
+---
+- name: Setup Mail Server
+  hosts: mailservers
+  become: true
+  gather_facts: true
+
+  pre_tasks:
+    - name: Display deployment information
+      ansible.builtin.debug:
+        msg: |
+          ========================================
+          MAIL SERVER DEPLOYMENT
+          ========================================
+          Hostname: {{ mail_hostname }}
+          IP Address: {{ mail_server_ip }}
+          Domain: {{ mail_domain }}
+          ========================================
+      tags: always
+      delegate_to: localhost
+
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+        cache_valid_time: 3600
+      tags: always
+
+  roles:
+    - role: common
+      tags: common
+
+    - role: unbound
+      tags: unbound
+
+    - role: nginx
+      tags: nginx
+
+    - role: letsencrypt
+      tags: letsencrypt
+
+    - role: postgresql
+      tags: postgresql
+
+    - role: postfix
+      tags: postfix
+
+    - role: dovecot
+      tags: dovecot
+
+    - role: rspamd
+      tags: rspamd
+
+    - role: fail2ban
+      tags: fail2ban
+
+  post_tasks:
+    - name: Display DNS configuration requirements
+      ansible.builtin.debug:
+        msg: |
+
+          ========================================
+          DNS RECORDS TO CONFIGURE
+          ========================================
+
+          Please ensure the following DNS records are configured:
+
+          1. A Record (already created):
+             {{ mail_hostname }} -> {{ mail_server_ipv4 }}
+
+          2. MX Record (already created):
+             {{ mail_domain }} -> {{ mail_hostname }} (priority 10)
+
+          3. SPF Record:
+             {{ mail_domain }} TXT "v=spf1 mx ~all"
+
+          4. DMARC Record:
+             _dmarc.{{ mail_domain }} TXT "v=DMARC1; p=quarantine; rua=mailto:postmaster@{{ mail_domain }}"
+
+          5. DKIM Record (check /var/lib/rspamd/dkim/{{ mail_domain }}.txt on server after setup)
+
+          6. MTA-STS Records:
+             _mta-sts.{{ mail_domain }} TXT "v=STSv1; id={{ ansible_date_time.epoch }}"
+
+          7. Additional A Records:
+             {% for domain in cert_domains.main %}{{ domain }} -> {{ mail_server_ipv4 }}
+             {% endfor %}{% if cert_domains.rspamd is defined %}{% for domain in cert_domains.rspamd %}{{ domain }} -> {{ mail_server_ipv4 }}
+             {% endfor %}{% endif %}{% if cert_domains.mta_sts is defined %}{% for domain in cert_domains.mta_sts %}{{ domain }} -> {{ mail_server_ipv4 }}
+             {% endfor %}{% endif %}{% if cert_domains.autoconfig is defined %}{% for domain in cert_domains.autoconfig %}{{ domain }} -> {{ mail_server_ipv4 }}
+             {% endfor %}{% endif %}
+
+          8. TLSA/DANE Records (will be generated after Let's Encrypt setup)
+
+          ========================================
+      tags: always
+      delegate_to: localhost
