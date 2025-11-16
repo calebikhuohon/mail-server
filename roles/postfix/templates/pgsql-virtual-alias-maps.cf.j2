@@ -1,0 +1,6 @@
+hosts = localhost
+user = {{ postgresql_vmail_user }}
+password = {{ postgresql_vmail_password }}
+dbname = {{ postgresql_vmail_db }}
+query = SELECT destination FROM aliases WHERE source = '%s' AND enabled = TRUE
+

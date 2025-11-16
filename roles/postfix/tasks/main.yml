@@ -1,0 +1,153 @@
+---
+- name: Install Postfix and related packages
+  ansible.builtin.apt:
+    name:
+      - postfix
+      - postfix-pgsql
+      - postfix-policyd-spf-python
+      - opendkim
+      - opendkim-tools
+      - libsasl2-modules
+      - sasl2-bin
+    state: present
+
+- name: Stop Postfix during initial configuration
+  ansible.builtin.systemd:
+    name: postfix
+    state: stopped
+
+- name: Create Postfix PostgreSQL lookup files directory
+  ansible.builtin.file:
+    path: /etc/postfix/pgsql
+    state: directory
+    mode: '0755'
+
+- name: Configure PostgreSQL lookup for virtual domains
+  ansible.builtin.template:
+    src: pgsql-virtual-mailbox-domains.cf.j2
+    dest: /etc/postfix/pgsql/virtual-mailbox-domains.cf
+    mode: '0640'
+    owner: root
+    group: postfix
+
+- name: Configure PostgreSQL lookup for virtual mailboxes
+  ansible.builtin.template:
+    src: pgsql-virtual-mailbox-maps.cf.j2
+    dest: /etc/postfix/pgsql/virtual-mailbox-maps.cf
+    mode: '0640'
+    owner: root
+    group: postfix
+
+- name: Configure PostgreSQL lookup for virtual aliases
+  ansible.builtin.template:
+    src: pgsql-virtual-alias-maps.cf.j2
+    dest: /etc/postfix/pgsql/virtual-alias-maps.cf
+    mode: '0640'
+    owner: root
+    group: postfix
+
+- name: Configure PostgreSQL lookup for sender login maps
+  ansible.builtin.template:
+    src: pgsql-sender-login-maps.cf.j2
+    dest: /etc/postfix/pgsql/sender-login-maps.cf
+    mode: '0640'
+    owner: root
+    group: postfix
+
+- name: Configure Postfix main.cf
+  ansible.builtin.template:
+    src: main.cf.j2
+    dest: /etc/postfix/main.cf
+    mode: '0644'
+  notify: Restart postfix
+
+- name: Configure Postfix master.cf
+  ansible.builtin.template:
+    src: master.cf.j2
+    dest: /etc/postfix/master.cf
+    mode: '0644'
+  notify: Restart postfix
+
+- name: Add postfix user to sasl group
+  ansible.builtin.user:
+    name: postfix
+    groups: sasl
+    append: true
+
+- name: Create virtual mailbox base directory
+  ansible.builtin.file:
+    path: /var/vmail
+    state: directory
+    owner: vmail
+    group: vmail
+    mode: '0770'
+  failed_when: false
+
+- name: Create Postfix aliases
+  ansible.builtin.template:
+    src: aliases.j2
+    dest: /etc/aliases
+    mode: '0644'
+
+- name: Build aliases database
+  ansible.builtin.command: newaliases
+  changed_when: false
+
+- name: Enable and start Postfix
+  ansible.builtin.systemd:
+    name: postfix
+    enabled: true
+    state: started
+
+- name: Install postfix-mta-sts-resolver dependencies
+  ansible.builtin.apt:
+    name:
+      - pipx
+    state: present
+
+- name: Install postfix-mta-sts-resolver via pipx
+  ansible.builtin.command:
+    cmd: pipx install postfix-mta-sts-resolver
+  register: postfix_pipx_install
+  changed_when: "'installed package' in postfix_pipx_install.stdout"
+  failed_when: postfix_pipx_install.rc != 0 and 'already installed' not in postfix_pipx_install.stderr
+
+- name: Create postfix-mta-sts-resolver config directory
+  ansible.builtin.file:
+    path: /etc/postfix-mta-sts-resolver
+    state: directory
+    mode: '0755'
+
+- name: Configure postfix-mta-sts-resolver
+  ansible.builtin.template:
+    src: mta-sts-daemon.yml.j2
+    dest: /etc/postfix-mta-sts-resolver/mta-sts-daemon.yml
+    mode: '0644'
+
+- name: Create systemd service for postfix-mta-sts-resolver
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/postfix-mta-sts-resolver.service
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Postfix MTA-STS resolver
+      After=network.target
+
+      [Service]
+      Type=simple
+      ExecStart=/root/.local/bin/mta-sts-daemon -c /etc/postfix-mta-sts-resolver/mta-sts-daemon.yml
+      Restart=always
+      RestartSec=10
+
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Enable and start postfix-mta-sts-resolver
+  ansible.builtin.systemd:
+    name: postfix-mta-sts-resolver
+    enabled: true
+    state: started
