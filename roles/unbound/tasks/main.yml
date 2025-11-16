@@ -1,0 +1,39 @@
+---
+- name: Install Unbound
+  ansible.builtin.apt:
+    name:
+      - unbound
+      - dns-root-data
+    state: present
+
+- name: Create Unbound configuration directory
+  ansible.builtin.file:
+    path: /etc/unbound/unbound.conf.d
+    state: directory
+    mode: '0755'
+
+- name: Configure Unbound
+  ansible.builtin.template:
+    src: unbound.conf.j2
+    dest: /etc/unbound/unbound.conf.d/mailserver.conf
+    mode: '0644'
+  notify: Restart unbound
+
+- name: Enable and start Unbound
+  ansible.builtin.systemd:
+    name: unbound
+    enabled: true
+    state: started
+
+- name: Wait for Unbound to be ready
+  ansible.builtin.wait_for:
+    port: 53
+    host: 127.0.0.1
+    delay: 2
+    timeout: 30
+
+- name: Test Unbound DNS resolution
+  ansible.builtin.command: dig @127.0.0.1 google.com
+  register: unbound_dns_test
+  changed_when: false
+  failed_when: "'ANSWER SECTION' not in unbound_dns_test.stdout"
