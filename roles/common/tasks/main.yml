@@ -1,0 +1,97 @@
+---
+- name: Set hostname
+  ansible.builtin.hostname:
+    name: "{{ hostname }}"
+
+- name: Update /etc/hosts
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ mail_server_ipv4 }} {{ mail_hostname }} {{ mail_domain }}"
+    state: present
+
+- name: Get current timezone
+  ansible.builtin.command:
+    cmd: timedatectl show -p Timezone --value
+  register: common_current_timezone
+  changed_when: false
+
+- name: Set timezone
+  ansible.builtin.command:
+    cmd: timedatectl set-timezone "{{ common_timezone }}"
+  when: common_current_timezone.stdout != common_timezone
+  changed_when: common_current_timezone.stdout != common_timezone
+
+- name: Update apt cache
+  ansible.builtin.apt:
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Upgrade all packages
+  ansible.builtin.apt:
+    upgrade: dist
+    update_cache: true
+
+- name: Install common packages
+  ansible.builtin.apt:
+    name:
+      - apt-transport-https
+      - ca-certificates
+      - curl
+      - gnupg
+      - lsb-release
+      - software-properties-common
+      - wget
+      - git
+      - vim
+      - htop
+      - net-tools
+      - dnsutils
+      - telnet
+      - openssl
+      - python3
+      - python3-pip
+      - python3-psycopg2
+      - ufw
+      - acl
+    state: present
+
+- name: Configure UFW defaults
+  ansible.builtin.command:
+    cmd: "ufw default {{ item.policy }} {{ item.direction }}"
+  loop:
+    - { direction: 'incoming', policy: 'deny' }
+    - { direction: 'outgoing', policy: 'allow' }
+    - { direction: 'routed', policy: 'deny' }
+  changed_when: false
+
+- name: Configure UFW allowed ports
+  ansible.builtin.command:
+    cmd: "ufw allow {{ item.port }}/{{ item.proto }} comment '{{ item.comment }}'"
+  loop: "{{ ufw_allowed_ports }}"
+  changed_when: false
+
+- name: Enable UFW
+  ansible.builtin.command:
+    cmd: ufw --force enable
+  changed_when: false
+
+- name: Ensure required directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - /var/vmail
+    - /var/www/acme
+    - /var/www/mta-sts/.well-known
+    - /var/www/autoconfig
+
+- name: Set permissions for vmail directory
+  ansible.builtin.file:
+    path: /var/vmail
+    state: directory
+    owner: vmail
+    group: vmail
+    mode: '0770'
+  register: common_vmail_perms
+  failed_when: false  # User will be created by dovecot role

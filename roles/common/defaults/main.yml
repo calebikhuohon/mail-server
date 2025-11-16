@@ -1,0 +1,3 @@
+---
+# Default variables for common role
+common_timezone: "UTC"
