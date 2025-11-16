@@ -1,0 +1,15 @@
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+
+    server_name {{ mail_hostname }} {{ cert_domains['main'] | join(' ') }} {{ cert_domains['rspamd'] | join(' ') }} {{ cert_domains['mta_sts'] | join(' ') }} {{ cert_domains['autoconfig'] | join(' ') }};
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/acme;
+    }
+
+    location / {
+        return 301 https://$server_name$request_uri;
+    }
+}
+

@@ -1,0 +1,91 @@
+---
+- name: Install Nginx
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - apache2-utils
+    state: present
+
+- name: Ensure www-data user exists
+  ansible.builtin.user:
+    name: www-data
+    system: true
+    shell: /usr/sbin/nologin
+
+- name: Create Nginx configuration directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0755'
+  loop:
+    - /etc/nginx/sites-available
+    - /etc/nginx/sites-enabled
+    - /var/www/acme/.well-known/acme-challenge
+    - /var/www/mta-sts/.well-known
+    - /var/www/autoconfig/.well-known
+
+- name: Configure Nginx main config
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/nginx.conf
+    mode: '0644'
+  notify: Restart nginx
+
+- name: Configure default site (with ACME challenge)
+  ansible.builtin.template:
+    src: default.conf.j2
+    dest: /etc/nginx/sites-available/default
+    mode: '0644'
+  notify: Reload nginx
+
+- name: Create MTA-STS policy file
+  ansible.builtin.template:
+    src: mta-sts.txt.j2
+    dest: /var/www/mta-sts/.well-known/mta-sts.txt
+    mode: '0644'
+
+- name: Configure MTA-STS site
+  ansible.builtin.template:
+    src: mta-sts.conf.j2
+    dest: /etc/nginx/sites-available/mta-sts
+    mode: '0644'
+  notify: Reload nginx
+
+- name: Configure autoconfig site
+  ansible.builtin.template:
+    src: autoconfig.conf.j2
+    dest: /etc/nginx/sites-available/autoconfig
+    mode: '0644'
+  notify: Reload nginx
+
+- name: Ensure mail directory exists for autoconfig
+  ansible.builtin.file:
+    path: /var/www/autoconfig/mail
+    state: directory
+    mode: '0755'
+
+- name: Create autoconfig XML file
+  ansible.builtin.template:
+    src: config-v1.1.xml.j2
+    dest: /var/www/autoconfig/mail/config-v1.1.xml
+    mode: '0644'
+
+- name: Enable default site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/default
+    dest: /etc/nginx/sites-enabled/default
+    state: link
+  notify: Reload nginx
+
+- name: Enable and start Nginx
+  ansible.builtin.systemd:
+    name: nginx
+    enabled: true
+    state: started
+
+- name: Test Nginx configuration
+  ansible.builtin.command: nginx -t
+  changed_when: false
+
+- name: Flush handlers to ensure nginx is reloaded before certificates
+  ansible.builtin.meta: flush_handlers
