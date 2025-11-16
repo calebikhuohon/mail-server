@@ -1,0 +1,150 @@
+---
+- name: Install fail2ban
+  ansible.builtin.apt:
+    name:
+      - fail2ban
+      - python3-systemd
+    state: present
+
+- name: Create fail2ban local configuration
+  ansible.builtin.template:
+    src: jail.local.j2
+    dest: /etc/fail2ban/jail.local
+    mode: '0644'
+  notify: Restart fail2ban
+
+- name: Create fail2ban filter for Postfix
+  ansible.builtin.template:
+    src: postfix.conf.j2
+    dest: /etc/fail2ban/filter.d/postfix.local
+    mode: '0644'
+  notify: Restart fail2ban
+
+- name: Create fail2ban filter for Dovecot
+  ansible.builtin.template:
+    src: dovecot.conf.j2
+    dest: /etc/fail2ban/filter.d/dovecot.local
+    mode: '0644'
+  notify: Restart fail2ban
+
+- name: Create fail2ban filter for Postfix SASL
+  ansible.builtin.template:
+    src: postfix-sasl.conf.j2
+    dest: /etc/fail2ban/filter.d/postfix-sasl.local
+    mode: '0644'
+  notify: Restart fail2ban
+
+- name: Stop fail2ban if running
+  ansible.builtin.systemd:
+    name: fail2ban
+    state: stopped
+  ignore_errors: true
+
+- name: Remove stale fail2ban socket
+  ansible.builtin.file:
+    path: /var/run/fail2ban/fail2ban.sock
+    state: absent
+
+- name: Validate fail2ban configuration
+  ansible.builtin.command: fail2ban-client -t
+  register: fail2ban_test
+  changed_when: false
+  failed_when: false
+
+- name: Display fail2ban configuration test result
+  ansible.builtin.debug:
+    var: fail2ban_test
+  when: fail2ban_test.rc != 0
+
+- name: Fail if configuration is invalid
+  ansible.builtin.fail:
+    msg: "Fail2ban configuration is invalid. See test output above."
+  when: fail2ban_test.rc != 0
+
+- name: Enable fail2ban
+  ansible.builtin.systemd:
+    name: fail2ban
+    enabled: true
+    daemon_reload: true
+
+- name: Start fail2ban
+  ansible.builtin.systemd:
+    name: fail2ban
+    state: started
+  register: fail2ban_start
+
+- name: Wait a moment for fail2ban to initialize
+  ansible.builtin.pause:
+    seconds: 5
+
+- name: Check if fail2ban socket exists
+  ansible.builtin.stat:
+    path: /var/run/fail2ban/fail2ban.sock
+  register: fail2ban_socket
+
+- name: Get fail2ban service status
+  ansible.builtin.command: systemctl status fail2ban --no-pager
+  register: fail2ban_status
+  changed_when: false
+  failed_when: false
+
+- name: Get fail2ban logs with more detail
+  ansible.builtin.command: journalctl -u fail2ban -n 100 --no-pager -o cat
+  register: fail2ban_logs
+  changed_when: false
+  failed_when: false
+  when: not fail2ban_socket.stat.exists
+
+- name: Check if fail2ban log file exists
+  ansible.builtin.stat:
+    path: /var/log/fail2ban.log
+  register: fail2ban_log_file
+  when: not fail2ban_socket.stat.exists
+
+- name: Get fail2ban.log contents
+  ansible.builtin.command: tail -100 /var/log/fail2ban.log
+  register: fail2ban_file_logs
+  changed_when: false
+  failed_when: false
+  when: not fail2ban_socket.stat.exists and fail2ban_log_file.stat.exists
+
+- name: Try to start fail2ban in debug mode
+  ansible.builtin.command: fail2ban-server -vvv -f
+  register: fail2ban_debug
+  changed_when: false
+  failed_when: false
+  timeout: 10
+  async: 15
+  poll: 0
+  when: not fail2ban_socket.stat.exists
+
+- name: Wait for debug output
+  ansible.builtin.pause:
+    seconds: 3
+  when: not fail2ban_socket.stat.exists
+
+- name: Get debug output
+  ansible.builtin.async_status:
+    jid: "{{ fail2ban_debug.ansible_job_id }}"
+  register: fail2ban_debug_result
+  failed_when: false
+  when: not fail2ban_socket.stat.exists
+
+- name: Display fail2ban status and logs if socket doesn't exist
+  ansible.builtin.debug:
+    msg:
+      - "=== Fail2ban Status ==="
+      - "{{ fail2ban_status.stdout_lines }}"
+      - "=== Fail2ban Logs (journalctl) ==="
+      - "{{ fail2ban_logs.stdout_lines | default([]) }}"
+      - "=== Fail2ban Log File ==="
+      - "{{ fail2ban_file_logs.stdout_lines | default(['Log file not found or empty']) }}"
+      - "=== Fail2ban Debug Output ==="
+      - "{{ fail2ban_debug_result.stdout_lines | default([]) }}"
+      - "{{ fail2ban_debug_result.stderr_lines | default([]) }}"
+  when: not fail2ban_socket.stat.exists
+
+- name: Fail if socket doesn't exist
+  ansible.builtin.fail:
+    msg: "Fail2ban socket was not created. Check the debug output above for details."
+  when: not fail2ban_socket.stat.exists

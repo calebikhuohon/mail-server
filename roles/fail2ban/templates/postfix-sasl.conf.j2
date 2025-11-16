@@ -1,0 +1,11 @@
+# Fail2ban filter for Postfix SASL authentication failures
+# Local override
+
+[Definition]
+_daemon = postfix/smtp(d|s)?
+
+failregex = ^%(__prefix_line)swarning: \S+\[<HOST>\]: SASL (?:LOGIN|PLAIN|(?:CRAM|DIGEST)-MD5) authentication failed:.*$
+            ^%(__prefix_line)slost connection after AUTH from \S+\[<HOST>\]$
+
+ignoreregex =
+

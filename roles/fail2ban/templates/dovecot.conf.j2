@@ -1,0 +1,13 @@
+# Fail2ban filter for Dovecot
+# Local override
+
+[Definition]
+_daemon = dovecot
+
+failregex = ^%(__prefix_line)s(auth|auth-worker\(\d+\)): pam\(\S+,<HOST>\): pam_authenticate\(\) failed.*$
+            ^%(__prefix_line)s(auth|auth-worker\(\d+\)): passwd-file\(\S+,<HOST>\): unknown user.*$
+            ^%(__prefix_line)s(auth|auth-worker\(\d+\)): .*?(auth|passwd) failed for \S+ \[<HOST>\].*$
+            ^%(__prefix_line)s(auth|auth-worker\(\d+\)): Authentication failure; logname=\S* uid=\S* euid=\S* tty=dovecot ruser=\S* rhost=<HOST>.*$
+
+ignoreregex =
+
