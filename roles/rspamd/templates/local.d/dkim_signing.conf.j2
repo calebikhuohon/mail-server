@@ -1,0 +1,18 @@
+# DKIM signing configuration
+path = "/var/lib/rspamd/dkim/$domain.key";
+selector = "default";
+
+allow_username_mismatch = true;
+allow_hdrfrom_mismatch = false;
+allow_hdrfrom_mismatch_sign_networks = false;
+
+use_domain = "header";
+use_redis = false;
+use_esld = false;
+
+sign_authenticated = true;
+sign_local = true;
+
+try_fallback = true;
+check_pubkey = true;
+

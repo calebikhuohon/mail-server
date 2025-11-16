@@ -1,0 +1,29 @@
+# Milter headers configuration
+use = ["x-spam-level", "x-spam-status", "authentication-results"];
+
+extended_spam_headers = true;
+
+authenticated_headers = ["authentication-results"];
+
+skip_local = false;
+skip_authenticated = false;
+
+# Authentication results
+routines {
+  authentication-results {
+    header = "Authentication-Results";
+    remove = 1;
+    add_smtp_user = false;
+  }
+  
+  x-spam-level {
+    header = "X-Spam-Level";
+    remove = 1;
+  }
+  
+  x-spam-status {
+    header = "X-Spam-Status";
+    remove = 1;
+  }
+}
+

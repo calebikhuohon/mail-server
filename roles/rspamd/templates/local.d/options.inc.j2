@@ -1,0 +1,12 @@
+# General options
+dns {
+  nameserver = ["127.0.0.1:53"];
+  timeout = 1s;
+  sockets = 16;
+  retransmits = 5;
+}
+
+# Enable DNSSEC
+dns_sockets = 16;
+enable_dnssec = true;
+

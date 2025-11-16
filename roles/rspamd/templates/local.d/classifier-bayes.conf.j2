@@ -1,0 +1,22 @@
+# Bayes classifier configuration
+autolearn = true;
+backend = "redis";
+
+servers = "{{ redis_bind }}:{{ redis_port }}";
+
+new_schema = true;
+expire = 8640000;
+
+per_user = false;
+per_language = true;
+
+statfile {
+  symbol = "BAYES_HAM";
+  spam = false;
+}
+
+statfile {
+  symbol = "BAYES_SPAM";
+  spam = true;
+}
+

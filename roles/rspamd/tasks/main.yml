@@ -1,0 +1,138 @@
+---
+- name: Install Rspamd and Redis
+  ansible.builtin.apt:
+    name:
+      - rspamd
+      - redis-server
+      - redis-tools
+    state: present
+
+- name: Create Rspamd DKIM directory
+  ansible.builtin.file:
+    path: /var/lib/rspamd/dkim
+    state: directory
+    owner: _rspamd
+    group: _rspamd
+    mode: '0750'
+
+- name: Check if DKIM key exists
+  ansible.builtin.stat:
+    path: "/var/lib/rspamd/dkim/{{ mail_domain }}.key"
+  register: rspamd_dkim_key
+
+- name: Generate DKIM key
+  ansible.builtin.command:
+    cmd: "rspamadm dkim_keygen -s default -d {{ mail_domain }} -k /var/lib/rspamd/dkim/{{ mail_domain }}.key"
+  register: rspamd_dkim_public_key
+  changed_when: not rspamd_dkim_key.stat.exists
+  when: not rspamd_dkim_key.stat.exists
+
+- name: Save DKIM public key to file
+  ansible.builtin.copy:
+    content: "{{ rspamd_dkim_public_key.stdout }}"
+    dest: "/var/lib/rspamd/dkim/{{ mail_domain }}.txt"
+    owner: _rspamd
+    group: _rspamd
+    mode: '0644'
+  when: not rspamd_dkim_key.stat.exists
+
+- name: Set DKIM key permissions
+  ansible.builtin.file:
+    path: "/var/lib/rspamd/dkim/{{ mail_domain }}.key"
+    owner: _rspamd
+    group: _rspamd
+    mode: '0600'
+
+- name: Configure Redis
+  ansible.builtin.template:
+    src: redis.conf.j2
+    dest: /etc/redis/redis.conf
+    mode: '0644'
+  notify: Restart redis
+
+- name: Enable and start Redis
+  ansible.builtin.systemd:
+    name: redis-server
+    enabled: true
+    state: started
+
+- name: Configure Rspamd local settings
+  ansible.builtin.template:
+    src: local.d/{{ item }}.j2
+    dest: /etc/rspamd/local.d/{{ item }}
+    owner: _rspamd
+    group: _rspamd
+    mode: '0644'
+  loop:
+    - actions.conf
+    - classifier-bayes.conf
+    - dkim_signing.conf
+    - milter_headers.conf
+    - options.inc
+    - redis.conf
+    - worker-controller.inc
+    - worker-normal.inc
+  notify: Restart rspamd
+
+- name: Configure Rspamd override settings
+  ansible.builtin.template:
+    src: override.d/{{ item }}.j2
+    dest: /etc/rspamd/override.d/{{ item }}
+    owner: _rspamd
+    group: _rspamd
+    mode: '0644'
+  loop:
+    - metrics.conf
+  notify: Restart rspamd
+
+- name: Create Rspamd web UI htpasswd
+  ansible.builtin.shell: |
+    htpasswd -bc /etc/nginx/.htpasswd_rspamd {{ rspamd_web_user }} {{ rspamd_web_password }}
+  args:
+    creates: /etc/nginx/.htpasswd_rspamd
+  no_log: true
+
+- name: Enable Rspamd nginx site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/rspamd
+    dest: /etc/nginx/sites-enabled/rspamd
+    state: link
+  notify: Reload nginx
+  failed_when: false
+
+- name: Copy Rspamd nginx config if not in sites-available
+  ansible.builtin.template:
+    src: nginx-rspamd.conf.j2
+    dest: /etc/nginx/sites-available/rspamd
+    mode: '0644'
+  notify: Reload nginx
+
+- name: Enable Rspamd nginx site (retry)
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/rspamd
+    dest: /etc/nginx/sites-enabled/rspamd
+    state: link
+  notify: Reload nginx
+
+- name: Enable and start Rspamd
+  ansible.builtin.systemd:
+    name: rspamd
+    enabled: true
+    state: started
+
+- name: Display DKIM public key instructions
+  ansible.builtin.debug:
+    msg: |
+      ========================================
+      DKIM Configuration
+      ========================================
+
+      DKIM key has been generated for {{ mail_domain }}
+
+      To get the DKIM public key for DNS, run on the server:
+      cat /var/lib/rspamd/dkim/{{ mail_domain }}.txt
+
+      Add this as a TXT record:
+      default._domainkey.{{ mail_domain }}
+
+      ========================================

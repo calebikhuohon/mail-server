@@ -1,0 +1,10 @@
+# Controller worker configuration
+bind_socket = "127.0.0.1:11334";
+
+password = "{{ rspamd_controller_password }}";
+
+secure_ip = "127.0.0.1";
+secure_ip = "::1";
+
+static_dir = "${WWWDIR}";
+
