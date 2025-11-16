@@ -1,0 +1,10 @@
+[Unit]
+Description=Renew Let's Encrypt certificates using Lego
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/renew-certificates.sh
+StandardOutput=journal
+StandardError=journal
+

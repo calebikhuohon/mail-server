@@ -1,0 +1,131 @@
+---
+- name: Install lego
+  ansible.builtin.apt:
+    name: lego
+    state: present
+
+- name: Create lego directory
+  ansible.builtin.file:
+    path: "{{ letsencrypt_path }}"
+    state: directory
+    mode: '0700'
+    owner: root
+    group: root
+
+- name: Download ffdhe4096.pem for DH parameters
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/internetstandards/dhe_groups/master/ffdhe4096.pem
+    dest: /etc/ssl/ffdhe4096.pem
+    mode: '0644'
+
+- name: Request certificate for main mail domains
+  ansible.builtin.command:
+    cmd: >
+      lego
+      {% for domain in cert_domains.main %}
+      -d {{ domain }}
+      {% endfor %}
+      -a
+      -m {{ letsencrypt_email }}
+      -k {{ letsencrypt_key_type }}
+      --path {{ letsencrypt_path }}
+      --http
+      --http.webroot /var/www/acme
+      --pem
+      run
+    creates: "{{ letsencrypt_path }}/certificates/{{ cert_domains.main[0] }}.crt"
+
+- name: Request certificate for rspamd
+  ansible.builtin.command:
+    cmd: >
+      lego
+      -d {{ cert_domains.rspamd[0] }}
+      -a
+      -m {{ letsencrypt_email }}
+      -k {{ letsencrypt_key_type }}
+      --path {{ letsencrypt_path }}
+      --http
+      --http.webroot /var/www/acme
+      --pem
+      run
+    creates: "{{ letsencrypt_path }}/certificates/{{ cert_domains.rspamd[0] }}.crt"
+
+- name: Request certificate for mta-sts
+  ansible.builtin.command:
+    cmd: >
+      lego
+      -d {{ cert_domains.mta_sts[0] }}
+      -a
+      -m {{ letsencrypt_email }}
+      -k {{ letsencrypt_key_type }}
+      --path {{ letsencrypt_path }}
+      --http
+      --http.webroot /var/www/acme
+      --pem
+      run
+    creates: "{{ letsencrypt_path }}/certificates/{{ cert_domains.mta_sts[0] }}.crt"
+
+- name: Request certificate for autoconfig
+  ansible.builtin.command:
+    cmd: >
+      lego
+      -d {{ cert_domains.autoconfig[0] }}
+      -a
+      -m {{ letsencrypt_email }}
+      -k {{ letsencrypt_key_type }}
+      --path {{ letsencrypt_path }}
+      --http
+      --http.webroot /var/www/acme
+      --pem
+      run
+    creates: "{{ letsencrypt_path }}/certificates/{{ cert_domains.autoconfig[0] }}.crt"
+
+- name: Enable nginx sites after certificates are obtained
+  ansible.builtin.file:
+    src: "/etc/nginx/sites-available/{{ item }}"
+    dest: "/etc/nginx/sites-enabled/{{ item }}"
+    state: link
+  loop:
+    - mta-sts
+    - autoconfig
+  notify: Reload nginx
+
+- name: Create certificate renewal script
+  ansible.builtin.template:
+    src: renew-certificates.sh.j2
+    dest: /usr/local/bin/renew-certificates.sh
+    mode: '0755'
+
+- name: Create systemd service for certificate renewal
+  ansible.builtin.template:
+    src: lego-renew.service.j2
+    dest: /etc/systemd/system/lego-renew.service
+    mode: '0644'
+
+- name: Create systemd timer for certificate renewal
+  ansible.builtin.template:
+    src: lego-renew.timer.j2
+    dest: /etc/systemd/system/lego-renew.timer
+    mode: '0644'
+
+- name: Reload systemd daemon
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Enable and start lego-renew timer
+  ansible.builtin.systemd:
+    name: lego-renew.timer
+    enabled: true
+    state: started
+
+- name: Display TLSA record generation instructions
+  ansible.builtin.debug:
+    msg: |
+      To generate TLSA records for DANE, run on the server:
+      echo "3 1 1 $(openssl x509 -in {{ letsencrypt_path }}/certificates/{{ cert_domains.main[0] }}.crt \
+        -pubkey -noout | openssl pkey -pubin -outform DER | \
+        openssl dgst -sha256 -binary | xxd -p -u -c 32)"
+
+      Add this as a TLSA record:
+      _25._tcp.{{ mail_hostname }} IN TLSA 3 1 1 <hash>
+      _587._tcp.{{ mail_hostname }} IN TLSA 3 1 1 <hash>

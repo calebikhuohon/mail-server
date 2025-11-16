@@ -1,0 +1,62 @@
+#!/bin/bash
+# Certificate renewal script for Lego
+
+set -e
+
+# Renew main mail certificate
+lego \
+{% for domain in cert_domains.main %}
+  -d {{ domain }} \
+{% endfor %}
+  -a \
+  -m {{ letsencrypt_email }} \
+  -k {{ letsencrypt_key_type }} \
+  --path {{ letsencrypt_path }} \
+  --http \
+  --http.webroot /var/www/acme \
+  --pem \
+  renew --days 30
+
+# Renew rspamd certificate
+lego \
+  -d {{ cert_domains.rspamd[0] }} \
+  -a \
+  -m {{ letsencrypt_email }} \
+  -k {{ letsencrypt_key_type }} \
+  --path {{ letsencrypt_path }} \
+  --http \
+  --http.webroot /var/www/acme \
+  --pem \
+  renew --days 30
+
+# Renew mta-sts certificate
+lego \
+  -d {{ cert_domains.mta_sts[0] }} \
+  -a \
+  -m {{ letsencrypt_email }} \
+  -k {{ letsencrypt_key_type }} \
+  --path {{ letsencrypt_path }} \
+  --http \
+  --http.webroot /var/www/acme \
+  --pem \
+  renew --days 30
+
+# Renew autoconfig certificate
+lego \
+  -d {{ cert_domains.autoconfig[0] }} \
+  -a \
+  -m {{ letsencrypt_email }} \
+  -k {{ letsencrypt_key_type }} \
+  --path {{ letsencrypt_path }} \
+  --http \
+  --http.webroot /var/www/acme \
+  --pem \
+  renew --days 30
+
+# Reload services
+systemctl reload nginx
+systemctl reload postfix
+systemctl reload dovecot
+
+echo "Certificate renewal completed successfully"
+
