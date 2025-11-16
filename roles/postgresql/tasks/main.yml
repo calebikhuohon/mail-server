@@ -1,0 +1,193 @@
+---
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name:
+      - postgresql
+      - postgresql-contrib
+      - python3-psycopg2
+    state: present
+
+- name: Ensure PostgreSQL is running
+  ansible.builtin.systemd:
+    name: postgresql
+    enabled: true
+    state: started
+
+- name: Create vmail database user
+  community.postgresql.postgresql_user:
+    name: "{{ postgresql_vmail_user }}"
+    password: "{{ postgresql_vmail_password }}"
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Create vmail database
+  community.postgresql.postgresql_db:
+    name: "{{ postgresql_vmail_db }}"
+    owner: "{{ postgresql_vmail_user }}"
+    encoding: UTF-8
+    state: present
+  become: true
+  become_user: postgres
+
+- name: Create domains table
+  community.postgresql.postgresql_query:
+    login_db: "{{ postgresql_vmail_db }}"
+    query: |
+      CREATE TABLE IF NOT EXISTS domains (
+        id SERIAL PRIMARY KEY,
+        domain VARCHAR(255) NOT NULL UNIQUE
+      );
+  become: true
+  become_user: postgres
+
+- name: Create accounts table
+  community.postgresql.postgresql_query:
+    login_db: "{{ postgresql_vmail_db }}"
+    query: |
+      CREATE TABLE IF NOT EXISTS accounts (
+        id SERIAL PRIMARY KEY,
+        domain_id INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+        email VARCHAR(255) NOT NULL UNIQUE,
+        password VARCHAR(255) NOT NULL,
+        quota BIGINT DEFAULT 0,
+        enabled BOOLEAN DEFAULT TRUE,
+        sendonly BOOLEAN DEFAULT FALSE
+      );
+  become: true
+  become_user: postgres
+
+- name: Create aliases table
+  community.postgresql.postgresql_query:
+    login_db: "{{ postgresql_vmail_db }}"
+    query: |
+      CREATE TABLE IF NOT EXISTS aliases (
+        id SERIAL PRIMARY KEY,
+        domain_id INTEGER NOT NULL REFERENCES domains(id) ON DELETE CASCADE,
+        source VARCHAR(255) NOT NULL,
+        destination VARCHAR(255) NOT NULL,
+        enabled BOOLEAN DEFAULT TRUE
+      );
+  become: true
+  become_user: postgres
+
+- name: Create TLS policy table
+  community.postgresql.postgresql_query:
+    login_db: "{{ postgresql_vmail_db }}"
+    query: |
+      CREATE TABLE IF NOT EXISTS tlspolicies (
+        id SERIAL PRIMARY KEY,
+        domain VARCHAR(255) NOT NULL UNIQUE,
+        policy VARCHAR(255) NOT NULL,
+        params VARCHAR(255)
+      );
+  become: true
+  become_user: postgres
+
+- name: Grant permissions to vmail user
+  community.postgresql.postgresql_query:
+    login_db: "{{ postgresql_vmail_db }}"
+    query: |
+      GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO {{ postgresql_vmail_user }};
+      GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO {{ postgresql_vmail_user }};
+  become: true
+  become_user: postgres
+
+- name: Insert domain
+  community.postgresql.postgresql_query:
+    login_db: "{{ postgresql_vmail_db }}"
+    query: |
+      INSERT INTO domains (domain)
+      VALUES ('{{ mail_domain }}')
+      ON CONFLICT (domain) DO NOTHING;
+  become: true
+  become_user: postgres
+
+- name: Get domain ID
+  community.postgresql.postgresql_query:
+    login_db: "{{ postgresql_vmail_db }}"
+    query: "SELECT id FROM domains WHERE domain = '{{ mail_domain }}';"
+  become: true
+  become_user: postgres
+  register: postgresql_domain_result
+
+- name: Set domain_id fact
+  ansible.builtin.set_fact:
+    postgresql_domain_id: "{{ postgresql_domain_result.query_result[0].id }}"
+
+- name: Check if doveadm is available
+  ansible.builtin.command: which doveadm
+  register: postgresql_doveadm_check
+  changed_when: false
+  failed_when: false
+
+- name: Hash email passwords using Python (if doveadm not available)
+  ansible.builtin.shell: >
+    python3 -c
+    "import crypt; print(crypt.crypt('{{ email_passwords[item.email] }}',
+    crypt.mksalt(crypt.METHOD_SHA512)))"
+  loop: "{{ email_accounts }}"
+  register: postgresql_hashed_passwords
+  no_log: true
+  changed_when: false
+  when: postgresql_doveadm_check.rc != 0
+
+- name: Hash email passwords using doveadm (if available)
+  ansible.builtin.command:
+    cmd: doveadm pw -s SHA512-CRYPT -p "{{ email_passwords[item.email] }}"
+  loop: "{{ email_accounts }}"
+  register: postgresql_hashed_passwords_doveadm
+  no_log: true
+  changed_when: false
+  when: postgresql_doveadm_check.rc == 0
+
+- name: Set hashed passwords fact
+  ansible.builtin.set_fact:
+    postgresql_hashed_passwords: >
+      {{ postgresql_hashed_passwords_doveadm if postgresql_doveadm_check.rc == 0
+      else postgresql_hashed_passwords }}
+
+- name: Insert email accounts
+  community.postgresql.postgresql_query:
+    login_db: "{{ postgresql_vmail_db }}"
+    query: |
+      INSERT INTO accounts (domain_id, email, password, sendonly)
+      VALUES ({{ postgresql_domain_id }}, '{{ item.item.email }}',
+              '{{ item.stdout }}',
+              {% if 'noreply' in item.item.email %}TRUE{% else %}FALSE{% endif %})
+      ON CONFLICT (email) DO UPDATE SET password = EXCLUDED.password;
+  loop: "{{ postgresql_hashed_passwords.results }}"
+  become: true
+  become_user: postgres
+  no_log: true
+
+- name: Insert email aliases
+  community.postgresql.postgresql_query:
+    login_db: "{{ postgresql_vmail_db }}"
+    query: |
+      INSERT INTO aliases (domain_id, source, destination)
+      VALUES ({{ postgresql_domain_id }}, '{{ item.alias }}',
+              '{{ item.destination }}')
+      ON CONFLICT DO NOTHING;
+  loop: "{{ email_aliases }}"
+  become: true
+  become_user: postgres
+  when: email_aliases is defined and email_aliases | length > 0
+
+- name: Configure PostgreSQL to listen only on localhost
+  ansible.builtin.lineinfile:
+    path: "/etc/postgresql/{{ postgresql_version }}/main/postgresql.conf"
+    regexp: "^#?listen_addresses"
+    line: "listen_addresses = '{{ postgresql_listen_addresses }}'"
+  notify: Restart postgresql
+
+- name: Configure pg_hba.conf for vmail user
+  ansible.builtin.blockinfile:
+    path: "/etc/postgresql/{{ postgresql_version }}/main/pg_hba.conf"
+    block: |
+      # Mail server access
+      local   {{ postgresql_vmail_db }}   {{ postgresql_vmail_user }}   md5
+      host    {{ postgresql_vmail_db }}   {{ postgresql_vmail_user }}   127.0.0.1/32   md5
+      host    {{ postgresql_vmail_db }}   {{ postgresql_vmail_user }}   ::1/128        md5
+    marker: "# {mark} ANSIBLE MANAGED BLOCK - MAIL"
+  notify: Restart postgresql
