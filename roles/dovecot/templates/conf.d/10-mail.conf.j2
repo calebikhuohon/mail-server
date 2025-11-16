@@ -1,0 +1,59 @@
+# Mail location and mailbox settings
+mail_location = {{ dovecot_mailbox_format }}:{{ dovecot_mail_location }}
+
+# Namespace configuration
+namespace inbox {
+  inbox = yes
+  
+  mailbox Drafts {
+    auto = subscribe
+    special_use = \Drafts
+  }
+  
+  mailbox Sent {
+    auto = subscribe
+    special_use = \Sent
+  }
+  
+  mailbox "Sent Messages" {
+    special_use = \Sent
+  }
+  
+  mailbox Spam {
+    auto = subscribe
+    special_use = \Junk
+  }
+  
+  mailbox Junk {
+    auto = subscribe
+    special_use = \Junk
+  }
+  
+  mailbox Trash {
+    auto = subscribe
+    special_use = \Trash
+  }
+  
+  mailbox Archive {
+    auto = subscribe
+    special_use = \Archive
+  }
+}
+
+# Mail process privileges
+mail_uid = vmail
+mail_gid = vmail
+mail_privileged_group = vmail
+
+# Allow full filesystem access
+mail_access_groups = vmail
+
+# First valid UID/GID
+first_valid_uid = 5000
+first_valid_gid = 5000
+last_valid_uid = 5000
+last_valid_gid = 5000
+
+# Mail plugins
+mail_plugins = $mail_plugins quota
+

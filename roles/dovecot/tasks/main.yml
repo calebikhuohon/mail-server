@@ -1,0 +1,192 @@
+---
+- name: Install Dovecot and related packages
+  ansible.builtin.apt:
+    name:
+      - dovecot-core
+      - dovecot-imapd
+      - dovecot-lmtpd
+      - dovecot-pgsql
+      - dovecot-sieve
+      - dovecot-managesieved
+      - dovecot-submissiond
+    state: present
+
+- name: Create vmail group
+  ansible.builtin.group:
+    name: vmail
+    gid: 5000
+    system: true
+
+- name: Create vmail user
+  ansible.builtin.user:
+    name: vmail
+    uid: 5000
+    group: vmail
+    home: /var/vmail
+    shell: /usr/sbin/nologin
+    system: true
+    create_home: false
+
+- name: Create vmail directory
+  ansible.builtin.file:
+    path: /var/vmail
+    state: directory
+    owner: vmail
+    group: vmail
+    mode: '0770'
+
+- name: Create Sieve directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: vmail
+    group: vmail
+    mode: '0770'
+  loop:
+    - /var/vmail/sieve
+    - /var/vmail/sieve/global
+
+- name: Create Sieve execute bin directory
+  ansible.builtin.file:
+    path: /usr/local/bin/dovecot-sieve
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Configure Dovecot main config
+  ansible.builtin.template:
+    src: dovecot.conf.j2
+    dest: /etc/dovecot/dovecot.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot authentication
+  ansible.builtin.template:
+    src: conf.d/10-auth.conf.j2
+    dest: /etc/dovecot/conf.d/10-auth.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot logging
+  ansible.builtin.template:
+    src: conf.d/10-logging.conf.j2
+    dest: /etc/dovecot/conf.d/10-logging.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot mail location
+  ansible.builtin.template:
+    src: conf.d/10-mail.conf.j2
+    dest: /etc/dovecot/conf.d/10-mail.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot master settings
+  ansible.builtin.template:
+    src: conf.d/10-master.conf.j2
+    dest: /etc/dovecot/conf.d/10-master.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot SSL
+  ansible.builtin.template:
+    src: conf.d/10-ssl.conf.j2
+    dest: /etc/dovecot/conf.d/10-ssl.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot LDA
+  ansible.builtin.template:
+    src: conf.d/15-lda.conf.j2
+    dest: /etc/dovecot/conf.d/15-lda.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot LMTP
+  ansible.builtin.template:
+    src: conf.d/20-lmtp.conf.j2
+    dest: /etc/dovecot/conf.d/20-lmtp.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot IMAP
+  ansible.builtin.template:
+    src: conf.d/20-imap.conf.j2
+    dest: /etc/dovecot/conf.d/20-imap.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot ManageSieve
+  ansible.builtin.template:
+    src: conf.d/20-managesieve.conf.j2
+    dest: /etc/dovecot/conf.d/20-managesieve.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot Sieve plugin
+  ansible.builtin.template:
+    src: conf.d/90-sieve.conf.j2
+    dest: /etc/dovecot/conf.d/90-sieve.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot quota plugin
+  ansible.builtin.template:
+    src: conf.d/90-quota.conf.j2
+    dest: /etc/dovecot/conf.d/90-quota.conf
+    mode: '0644'
+  notify: Restart dovecot
+
+- name: Configure Dovecot PostgreSQL authentication
+  ansible.builtin.template:
+    src: dovecot-sql.conf.ext.j2
+    dest: /etc/dovecot/dovecot-sql.conf.ext
+    mode: '0640'
+    owner: root
+    group: dovecot
+  notify: Restart dovecot
+
+- name: Create global Sieve script for spam learning
+  ansible.builtin.template:
+    src: report-spam.sieve.j2
+    dest: /var/vmail/sieve/global/report-spam.sieve
+    owner: vmail
+    group: vmail
+    mode: '0644'
+
+- name: Create global Sieve script for ham learning
+  ansible.builtin.template:
+    src: report-ham.sieve.j2
+    dest: /var/vmail/sieve/global/report-ham.sieve
+    owner: vmail
+    group: vmail
+    mode: '0644'
+
+- name: Create spam learning executable script
+  ansible.builtin.template:
+    src: learn-spam.sh.j2
+    dest: /usr/local/bin/dovecot-sieve/learn-spam.sh
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Create ham learning executable script
+  ansible.builtin.template:
+    src: learn-ham.sh.j2
+    dest: /usr/local/bin/dovecot-sieve/learn-ham.sh
+    owner: root
+    group: root
+    mode: '0755'
+
+# Note: We don't pre-compile the IMAPSieve scripts because sievec doesn't have
+# access to the sieve_extprograms plugin configuration. Dovecot will automatically
+# compile them when it starts and the plugins are loaded.
+# If you want to pre-compile for testing, use:
+# sievec -x '+vnd.dovecot.pipe +imapsieve' /path/to/script.sieve
+
+- name: Enable and start Dovecot
+  ansible.builtin.systemd:
+    name: dovecot
+    enabled: true
+    state: started

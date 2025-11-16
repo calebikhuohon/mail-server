@@ -1,0 +1,16 @@
+# PostgreSQL authentication configuration
+driver = pgsql
+connect = host=localhost dbname={{ postgresql_vmail_db }} user={{ postgresql_vmail_user }} password={{ postgresql_vmail_password }}
+
+# Default password scheme
+default_pass_scheme = SHA512-CRYPT
+
+# Password query
+password_query = SELECT email as user, password FROM accounts WHERE email = '%u' AND enabled = TRUE
+
+# User query
+user_query = SELECT '/var/vmail/%d/%n' as home, 'maildir:/var/vmail/%d/%n' as mail, 5000 AS uid, 5000 AS gid, CONCAT('*:bytes=', quota) AS quota_rule FROM accounts WHERE email = '%u' AND enabled = TRUE
+
+# Iterate query for doveadm
+iterate_query = SELECT email as user FROM accounts WHERE enabled = TRUE
+

@@ -1,0 +1,42 @@
+# Sieve plugin configuration
+plugin {
+  sieve = file:~/sieve;active=~/.dovecot.sieve
+  sieve_global_path = /var/vmail/sieve/global/default.sieve
+  sieve_dir = ~/sieve
+  sieve_global_dir = /var/vmail/sieve/global/
+  
+  # Maximum script size
+  sieve_max_script_size = 1M
+  
+  # Maximum number of actions
+  sieve_max_actions = 32
+  
+  # Maximum number of redirects
+  sieve_max_redirects = 4
+  
+  # Enable extprograms plugin for pipe/execute support
+  sieve_plugins = sieve_imapsieve sieve_extprograms
+  
+  # Sieve extensions
+  sieve_extensions = +notify +imapflags +vacation-seconds
+  
+  # Pipe plugin configuration for spam learning
+  sieve_pipe_bin_dir = /usr/local/bin/dovecot-sieve
+  
+  # Global extensions for IMAPSieve
+  sieve_global_extensions = +vnd.dovecot.pipe +vnd.dovecot.environment
+  
+  # Recipient delimiter for extended addresses
+  recipient_delimiter = +
+  
+  # IMAPSieve configuration for spam learning
+  imapsieve_mailbox1_name = Junk
+  imapsieve_mailbox1_causes = COPY
+  imapsieve_mailbox1_before = file:/var/vmail/sieve/global/report-spam.sieve
+  
+  imapsieve_mailbox2_name = *
+  imapsieve_mailbox2_from = Junk
+  imapsieve_mailbox2_causes = COPY
+  imapsieve_mailbox2_before = file:/var/vmail/sieve/global/report-ham.sieve
+}
+

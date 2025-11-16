@@ -1,0 +1,6 @@
+# LMTP specific settings
+protocol lmtp {
+  mail_plugins = $mail_plugins sieve quota
+  postmaster_address = postmaster@{{ mail_domain }}
+}
+
