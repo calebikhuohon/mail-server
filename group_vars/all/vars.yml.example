@@ -1,0 +1,90 @@
+---
+# Mail Server Configuration Variables
+
+# Server Connection
+# These values should be set in group_vars/all/config.yml (copy from config.yml.example)
+# Defaults provided here for reference only
+# mail_server_ip: "YOUR_SERVER_IP"
+# mail_server_ipv4: "YOUR_SERVER_IPV4"
+# mail_server_ipv6: ""  # Leave empty if not using IPv6
+# mail_server_user: "root"
+
+# Domain Configuration
+# These values should be set in group_vars/all/config.yml (copy from config.yml.example)
+# Defaults provided here for reference only
+mail_domain: "example.com"
+mail_hostname: "mail.example.com"
+
+# Email Accounts to Create
+# These values should be set in group_vars/all/config.yml
+# email_accounts: []  # Define this in config.yml instead
+
+# Email Aliases (optional)
+# These values should be set in group_vars/all/config.yml
+# email_aliases: []  # Define this in config.yml instead
+
+# Certificate Domains
+# These values should be set in group_vars/all/config.yml
+# cert_domains: {}  # Commented out - define in config.yml instead
+
+# Let's Encrypt Configuration
+letsencrypt_email: "admin@example.com"
+letsencrypt_path: "/etc/lego"
+letsencrypt_key_type: "rsa4096"
+
+# System Configuration
+common_timezone: "UTC"
+hostname: "{{ mail_hostname }}"
+ansible_python_interpreter: "/usr/bin/python3"  # Override with venv path if needed, e.g., "/path/to/venv/bin/python3"
+
+# Postfix Configuration
+postfix_message_size_limit: 52428800  # 50MB
+postfix_mailbox_size_limit: 0  # Unlimited
+
+# Dovecot Configuration
+dovecot_mail_location: "/var/vmail/%d/%n"
+dovecot_mailbox_format: "maildir"
+
+# Rspamd Configuration
+rspamd_spam_threshold: 15
+rspamd_greylist_threshold: 4
+rspamd_add_header_threshold: 6
+
+# PostgreSQL Configuration
+postgresql_version: "16"  # Ubuntu 24.04 default
+postgresql_vmail_db: "vmail"
+postgresql_vmail_user: "vmail"
+postgresql_listen_addresses: "localhost"
+
+# Network Configuration
+ufw_allowed_ports:
+  - { port: "22", proto: "tcp", comment: "SSH" }
+  - { port: "25", proto: "tcp", comment: "SMTP" }
+  - { port: "80", proto: "tcp", comment: "HTTP" }
+  - { port: "443", proto: "tcp", comment: "HTTPS" }
+  - { port: "443", proto: "udp", comment: "QUIC/HTTP3" }
+  - { port: "143", proto: "tcp", comment: "IMAP" }
+  - { port: "587", proto: "tcp", comment: "SMTP Submission" }
+  - { port: "993", proto: "tcp", comment: "IMAPS" }
+  - { port: "4190", proto: "tcp", comment: "ManageSieve" }
+
+# MTA-STS Configuration
+mta_sts_mode: "enforce"  # Options: enforce, testing, none
+mta_sts_max_age: 10368000  # 120 days
+
+# Unbound Configuration
+unbound_listen_addresses:
+  - "127.0.0.1"
+  - "::1"
+
+# Redis Configuration (for Rspamd)
+redis_bind: "127.0.0.1"
+redis_port: 6379
+redis_maxmemory: "256mb"
+redis_maxmemory_policy: "allkeys-lru"
+
+# Fail2ban Configuration
+fail2ban_bantime: 3600  # 1 hour
+fail2ban_findtime: 600  # 10 minutes
+fail2ban_maxretry: 5
+

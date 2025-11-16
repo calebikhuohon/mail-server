@@ -1,0 +1,24 @@
+---
+# Vault - Sensitive Configuration Variables
+# Copy this file to vault.yml and encrypt with: ansible-vault encrypt group_vars/all/vault.yml
+
+# PostgreSQL Passwords
+postgresql_vmail_password: "CHANGE_ME_STRONG_PASSWORD_32_CHARS_MIN"
+postgresql_postgres_password: "CHANGE_ME_STRONG_PASSWORD_32_CHARS_MIN"
+
+# Rspamd Controller Password
+# Generate with: rspamadm pw
+rspamd_controller_password: "CHANGE_ME_ENCRYPTED_PASSWORD_FROM_RSPAMADM"
+
+# Email Account Passwords
+# These will be hashed by the playbook using doveadm pw
+# Update these with emails matching your email_accounts from config.yml
+email_passwords:
+  "support@example.com": "CHANGE_ME_STRONG_PASSWORD"
+  "admin@example.com": "CHANGE_ME_STRONG_PASSWORD"
+  "noreply@example.com": "CHANGE_ME_STRONG_PASSWORD"
+
+# Nginx Basic Auth for Rspamd Web UI
+rspamd_web_user: "admin"
+rspamd_web_password: "CHANGE_ME_STRONG_PASSWORD"
+

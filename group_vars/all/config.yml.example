@@ -1,0 +1,55 @@
+---
+# Deployment-Specific Configuration
+# Copy this file to config.yml and update with your deployment values
+# This file contains deployment-specific settings that should be customized for your deployment
+# Note: config.yml is gitignored - create it from this example file
+
+# Server Connection
+mail_server_ip: "YOUR_SERVER_IP"
+mail_server_ipv4: "YOUR_SERVER_IPV4"
+mail_server_ipv6: ""  # Leave empty if not using IPv6
+mail_server_user: "root"
+
+# Primary mail domain (e.g., "example.com")
+mail_domain: "example.com"
+
+# Mail server hostname (e.g., "mail.example.com")
+mail_hostname: "mail.example.com"
+
+# Email Accounts to Create
+# Format: { email: "address@domain", name: "Full Name" }
+email_accounts:
+  - email: "support@example.com"
+    name: "Support Team"
+  - email: "admin@example.com"
+    name: "Admin"
+  - email: "noreply@example.com"
+    name: "No Reply"
+
+# Email Aliases (optional)
+# Format: { alias: "alias@domain", destination: "real@domain" }
+email_aliases: []
+  # Uncomment and modify as needed:
+  # - alias: "postmaster@example.com"
+  #   destination: "admin@example.com"
+  # - alias: "abuse@example.com"
+  #   destination: "admin@example.com"
+  # - alias: "hostmaster@example.com"
+  #   destination: "admin@example.com"
+
+# Certificate Domains
+cert_domains:
+  main:
+    - "mail.example.com"
+    - "smtp.example.com"
+    - "imap.example.com"
+  rspamd:
+    - "rspamd.example.com"
+  mta_sts:
+    - "mta-sts.example.com"
+  autoconfig:
+    - "autoconfig.example.com"
+
+# Let's Encrypt Email
+letsencrypt_email: "admin@example.com"
+
